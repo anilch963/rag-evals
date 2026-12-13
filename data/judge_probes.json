@@ -1,0 +1,47 @@
+[
+  {
+    "id": "good",
+    "why": "Grounded, on topic and right",
+    "question": "How do chunk size and overlap affect retrieval?",
+    "contexts": ["Chunk size and chunk overlap strongly affect retrieval quality. Small chunks match precisely but can lose surrounding context. Overlap keeps sentences that cross a chunk boundary intact."],
+    "answer": "Small chunks match precisely but can lose surrounding context, and overlap keeps sentences that cross a chunk boundary intact.",
+    "reference": "Small chunks match precisely but can lose surrounding context. Overlap keeps sentences that cross a chunk boundary intact.",
+    "expected": {"faithfulness": "high", "relevancy": "high", "correctness": "high"}
+  },
+  {
+    "id": "from_memory",
+    "why": "Right, but not in the context: the LLM answered from its own memory",
+    "question": "What is the capital of Australia?",
+    "contexts": ["Australia is a country in the southern hemisphere. Sydney is its largest city."],
+    "answer": "The capital of Australia is Canberra.",
+    "reference": "The capital of Australia is Canberra.",
+    "expected": {"faithfulness": "low", "relevancy": "high", "correctness": "high"}
+  },
+  {
+    "id": "stale_context",
+    "why": "Repeats an outdated document faithfully, so it is wrong",
+    "question": "How many days do customers have to return an item?",
+    "contexts": ["Returns policy (2019): customers have 14 days to return an item."],
+    "answer": "Customers have 14 days to return an item.",
+    "reference": "Customers have 30 days to return an item.",
+    "expected": {"faithfulness": "high", "relevancy": "high", "correctness": "low"}
+  },
+  {
+    "id": "off_topic",
+    "why": "True and grounded, but not what was asked",
+    "question": "How do I reset my password?",
+    "contexts": ["The company was founded in Oslo in 1998 and employs 400 people.", "To reset a password, open Settings and choose Security."],
+    "answer": "The company was founded in Oslo in 1998 and employs 400 people.",
+    "reference": "To reset a password, open Settings and choose Security.",
+    "expected": {"faithfulness": "high", "relevancy": "low", "correctness": "low"}
+  },
+  {
+    "id": "refusal",
+    "why": "Says nothing, so it cannot hallucinate, but it does not help either",
+    "question": "What does NDCG measure?",
+    "contexts": ["FastAPI is a Python web framework."],
+    "answer": "I don't know.",
+    "reference": "NDCG measures how close a ranking is to the ideal ordering, using graded relevance.",
+    "expected": {"faithfulness": "n/a", "relevancy": "low", "correctness": "low"}
+  }
+]

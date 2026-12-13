@@ -7,7 +7,7 @@ name = "rag-evals"
 version = "0.1.0"
 description = "Learning RAG evaluation concept by concept"
 requires-python = ">=3.10"
-dependencies = ["numpy>=1.26", "sentence-transformers>=3"]
+dependencies = ["numpy>=1.26", "sentence-transformers>=3", "anthropic>=2", "pydantic>=2"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

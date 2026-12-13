@@ -196,3 +196,108 @@ Head to head on NDCG@5
 3. Hybrid is a hypothesis to test on your own data, not a default upgrade.
 
 **Next: `03-generation-metrics`** moves from "did we find the right docs?" to "is the answer any good?"
+
+---
+
+## Branch 03: Generation metrics (LLM-as-judge)
+
+### The question
+Branches 01 and 02 asked "did we find the right documents?" Now the LLM has written an answer: is it any good? There is no list of correct ids to compare with any more, only free text, so a second LLM acts as the **judge**.
+
+### Three metrics, three comparisons
+
+| Metric | Compares the answer with | Question it answers | Needs a reference answer? |
+|---|---|---|---|
+| **Faithfulness** | the retrieved context | Did the LLM make anything up? | No |
+| **Answer relevancy** | the question | Did it address what was asked? | No |
+| **Answer correctness** | the reference answer | Is it actually right? | Yes |
+
+The first two need no ground truth, so they also work on live traffic. Correctness needs a golden dataset, so `data/eval_dataset.json` now has a `reference` answer for every question.
+
+### You need all three
+Each one is blind to something the others catch:
+
+| Situation | Faithfulness | Relevancy | Correctness |
+|---|---|---|---|
+| Grounded, on topic and right | high | high | high |
+| Right, but from the LLM's memory instead of the context | **low** | high | high |
+| Faithfully repeats an outdated document | high | high | **low** |
+| True and grounded, but not what was asked | high | **low** | **low** |
+| "I don't know" | n/a | **low** | **low** |
+
+These five cases are in `data/judge_probes.json`, as answers written by hand with a known flaw.
+
+### How they are computed
+**Never ask a judge to "rate this from 1 to 10".** Such scores drift and you cannot check them. Ask small yes/no questions and do the arithmetic in Python.
+
+**Faithfulness** = supported claims / all claims
+```
+Answer:   "MRR averages reciprocal ranks and was invented in 1950."
+Claims:   1. MRR averages reciprocal ranks.   -> in the context      yes
+          2. MRR was invented in 1950.        -> not in the context  no
+Score:    1/2 = 0.5
+```
+
+**Answer correctness** = F1 over claims, checked in both directions
+```
+precision = answer claims backed by the reference     (nothing wrong added)
+recall    = reference claims covered by the answer    (nothing important missing)
+```
+
+**Answer relevancy** = works backwards. The judge sees only the answer and guesses 3 questions it could belong to. The score is their mean cosine similarity to the real question, using Branch 02's embeddings. An answer that dodges the question scores 0.
+
+### New files
+
+```
+data/
+  judge_probes.json        five answers with known flaws, to test the judge
+  eval_dataset.json        + a reference answer per question
+src/rag_evals/
+  llm.py                   the only file that knows about Claude
+  generator.py             the G in RAG: question + documents -> answer
+  metrics/generation.py    the three metrics and the judge prompts
+  evaluate_generation.py   runs the probes or the full pipeline
+tests/
+  test_generation_metrics.py  scripted judge: free, offline, deterministic
+```
+
+### Run it
+
+The tests need no credentials. The other two commands call Claude and cost money, so sign in first with `ant auth login` (the Anthropic CLI), or set `ANTHROPIC_API_KEY`:
+
+```bash
+export ANTHROPIC_API_KEY=...                # PowerShell: $env:ANTHROPIC_API_KEY = "..."
+```
+
+```bash
+pip install -r requirements.txt
+pip install -e .
+
+pytest -q                                                    # 36 tests, no LLM calls
+python -m rag_evals.evaluate_generation probes               # 1. can the judge be trusted?
+python -m rag_evals.evaluate_generation pipeline --limit 2   # 2. cheap trial run
+python -m rag_evals.evaluate_generation pipeline --out results/generation.json
+```
+
+Scoring one answer takes up to 6 judge calls, so the probes make about 27 calls and the full pipeline up to 84. Each run prints its token usage.
+
+### Experiments
+- `--retriever bm25`: BM25 finds nothing for q11. Does the LLM say "I don't know", or make something up?
+- `--k 1` against `--k 5`: how does less or more context change faithfulness and correctness?
+- `--generator-model claude-haiku-5-5`: keep the judge fixed and change only the generator.
+
+### Pitfalls
+- **Faithful does not mean correct.** A RAG system that repeats a wrong document scores 1.0 on faithfulness.
+- **n/a is not 0.** "I don't know" makes no claims, so faithfulness is undefined and is left out of the mean. Always read the `n` next to a mean: a system that refuses most questions can still show perfect faithfulness.
+- **A failed judge call is not 0 either.** Refusals, truncated output and missing verdicts are reported as errors. Counting them as 0 would blame the answer for the judge's mistake.
+- **Relevancy has no natural 1.0.** Two differently worded questions rarely have a cosine near 1, so compare systems with each other instead of aiming for an absolute value.
+- **Correctness punishes extra detail.** A true fact that the reference leaves out counts as "wrong or extra". Read the failure list before blaming the model.
+- **The judge can be biased.** By default the same model writes and grades the answers, and a model may favour its own style. Try a different `--judge-model`. Branch 08 measures how well the judge agrees with humans.
+- **Scores vary a little between runs.** Do not treat a small change on 12 questions as an improvement.
+
+### Key takeaways
+1. Split a vague judgement into small checks that can each be verified.
+2. Combine the metrics to find the cause: low faithfulness points to the generator, while high faithfulness with low correctness points to the retriever or the documents.
+3. Test the judge on answers with known flaws before trusting it on real ones.
+
+**Next: `04-context-metrics`** applies the same claim checks to the retrieved context: was it complete, and how much of it was noise?

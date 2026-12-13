@@ -2,3 +2,6 @@ pytest>=8
 # Branch 02: local embeddings. No API key; the model (~90 MB) downloads on first use.
 numpy>=1.26
 sentence-transformers>=3
+# Branch 03: the LLM judge and generator. Needs Claude credentials (see README).
+anthropic>=2
+pydantic>=2
