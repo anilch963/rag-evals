@@ -1,2 +1,4 @@
-# Branch 01 is pure Python (no API keys, no ML libraries).
 pytest>=8
+# Branch 02: local embeddings. No API key; the model (~90 MB) downloads on first use.
+numpy>=1.26
+sentence-transformers>=3

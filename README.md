@@ -109,3 +109,90 @@ Missed entirely (no relevant doc in top 5):
 4. Verify every metric by hand once (see the tests) before trusting it.
 
 **Next: `02-dense-vs-sparse`** reuses these exact metrics to compare BM25, embeddings and hybrid search.
+
+---
+
+## Branch 02: Dense vs sparse vs hybrid
+
+### The question
+Branch 01 ended with two queries BM25 could not answer at all. Do embeddings fix them, and is combining both even better? The dataset, metrics and k values stay the same and only the retriever changes, so any difference in score comes from the retriever.
+
+### The three retrievers
+
+| Retriever | How it ranks | Strong at | Weak at |
+|---|---|---|---|
+| **Sparse** (BM25) | Shared words, weighted by rarity | Exact terms: names, ids, error codes | Paraphrases and synonyms |
+| **Dense** (embeddings) | Cosine similarity between meaning vectors | Paraphrases and synonyms | Rare terms the model never learned; always returns k docs, even for nonsense |
+| **Hybrid** (RRF) | Merges the two rankings | Queries where either one alone would fail | Can be dragged down by its weaker half |
+
+**Reciprocal Rank Fusion** scores each doc as the sum of `1 / (60 + rank)` over both rankings. It uses ranks because raw scores are not comparable: BM25 is unbounded, while cosine similarity never exceeds 1.
+
+```
+BM25:  [A, B]      A = 1/61          = 0.0164
+Dense: [B, C]      B = 1/62 + 1/61   = 0.0325   <- found by both, so it wins
+                   C = 1/62          = 0.0161
+```
+
+### New files
+
+```
+src/rag_evals/
+  dense.py                 embeddings + exact cosine search
+  hybrid.py                Reciprocal Rank Fusion, from scratch
+  compare.py               runs all three, prints the comparison
+tests/
+  test_dense_vs_sparse.py  uses tiny hand-made vectors, no model download
+```
+
+`evaluate.py` and the metrics are unchanged: anything with `.retrieve(query, k)` can be evaluated.
+
+### Run it
+
+```bash
+pip install -r requirements.txt             # now includes sentence-transformers (pulls in torch)
+pip install -e .
+
+pytest -q                                   # 18 tests
+python -m rag_evals.compare                 # first run downloads all-MiniLM-L6-v2 (~90 MB)
+python -m rag_evals.compare --rrf-k 0       # change how RRF weighs top ranks
+python -m rag_evals.compare --model BAAI/bge-small-en-v1.5 --out results/bge.json
+```
+
+The model runs locally, so no API key is needed.
+
+### Results (all-MiniLM-L6-v2, `*` = best)
+
+```
+metric       |    bm25 |   dense |  hybrid
+------------------------------------------
+Hit@1        |  0.833  |  1.000* |  0.917
+Recall@1     |  0.569  |  0.736* |  0.653
+NDCG@1       |  0.833  |  0.929* |  0.917
+Recall@5     |  0.708  |  0.931* |  0.917
+NDCG@5       |  0.808  |  0.955* |  0.945
+MRR@5        |  0.833  |  1.000* |  0.944
+MAP@5        |  0.701  |  0.917* |  0.861
+
+Head to head on NDCG@5
+  bm25 vs dense: 2 wins ['q04', 'q09'], 7 ties, 3 losses ['q06', 'q10', 'q11']
+  bm25 vs hybrid: 0 wins [], 8 ties, 4 losses ['q04', 'q06', 'q10', 'q11']
+  dense vs hybrid: 1 wins ['q06'], 9 ties, 2 losses ['q04', 'q09']
+```
+
+### What the results teach
+- **Dense fixes the vocabulary mismatch.** q06 ("invented" → hallucination) and q11 ("test set" → golden dataset) go from missed entirely to rank 1.
+- **Hybrid is not automatically better.** On q06, BM25 returns two wrong docs. Dense has them too, at ranks 3 and 7, so RRF sees agreement and pushes the right doc from rank 1 to rank 3. Fusion helps when *both* retrievers are reasonable.
+- **The average and the head to head disagree.** Dense has the higher NDCG@5, yet hybrid beats it on 2 queries and loses on 1. That single loss (1.0 → 0.5) outweighs both small wins.
+- **Hit Rate and MRR can hide a wrong order.** Dense scores a perfect MRR, but on q09 it puts the grade-1 doc (NDCG) first and the grade-3 doc (MRR) third. Only NDCG uses the grades, so only NDCG notices.
+
+### Don't over-read these numbers
+- **12 queries is tiny.** One query is worth 0.083 of Hit Rate, so dense vs hybrid (0.955 vs 0.945) is not a real difference. The gap between BM25 and the other two comes mostly from q06 and q11.
+- **The dataset decides the winner.** It has no queries for product codes, error ids or rare names, which is where BM25 usually wins. Before choosing a retriever for a real system, the golden dataset must contain the kinds of query real users send.
+- **Don't tune on the test set.** `--rrf-k 0` lifts hybrid's NDCG@5 to 0.961, above dense, but picking it *because* of that score is overfitting to 12 questions.
+
+### Key takeaways
+1. Change one thing at a time: same data, same metrics, different retriever.
+2. Compare per query, not only on averages.
+3. Hybrid is a hypothesis to test on your own data, not a default upgrade.
+
+**Next: `03-generation-metrics`** moves from "did we find the right docs?" to "is the answer any good?"
