@@ -301,3 +301,100 @@ Scoring one answer takes up to 6 judge calls, so the probes make about 27 calls 
 3. Test the judge on answers with known flaws before trusting it on real ones.
 
 **Next: `04-context-metrics`** applies the same claim checks to the retrieved context: was it complete, and how much of it was noise?
+
+---
+
+## Branch 04: Context metrics
+
+### The question
+Branch 01 could already score retrieval, but someone had to list the relevant documents for every question by hand. That is slow, and the list breaks whenever documents are added or chunked differently. Can we score the retrieved context using only a **reference answer**?
+
+### Two metrics
+
+| Metric | Question it answers | Low score means |
+|---|---|---|
+| **Context recall** | Is every fact of the reference answer somewhere in the context? | Evidence is missing: the generator must leave it out or make it up |
+| **Context precision** | Are the useful documents ranked above the noise? | Useful documents are buried under noise |
+
+No answer is generated. Only the retriever is being tested.
+
+### How they are computed
+Split the reference answer into claims, as in Branch 03. Then ask the judge **once** which documents support which claim. Both metrics are arithmetic on that grid:
+
+```
+                        doc 1   doc 2   doc 3
+Plan costs 20 euros       x               x      found
+Includes support                                 missing
+
+context recall    = claims found / all claims  = 1/2               = 0.5
+context precision = average precision          = (1/1 + 2/3) / 2   = 0.83
+                    (docs 1 and 3 are useful)
+```
+
+Context precision reuses Branch 01's `average_precision` unchanged. "Relevant" now means "supports at least one claim" instead of "is on the hand-made list".
+
+### Finding the broken part
+Together with Branch 03, the metrics show *where* a RAG system fails:
+
+| Context recall | Faithfulness | Correctness | Look at |
+|---|---|---|---|
+| **low** | high | **low** | The retriever: the evidence never arrived |
+| **low** | **low** | any | The retriever first, then the generator for filling the gap from memory |
+| high | **low** | **low** | The generator: it had the evidence and ignored it |
+| high | high | high | Nothing. If context precision is low, reranking could still allow a smaller k |
+
+### New files
+
+```
+data/
+  context_probes.json      seven contexts with a known score, to test the judge
+src/rag_evals/
+  metrics/context.py       the claim/document grid and the two metrics
+  evaluate_context.py      runs the probes, or compares the retrievers
+tests/
+  test_context_metrics.py  scripted judge: free, offline, deterministic
+```
+
+### Run it
+Needs the same Claude credentials as Branch 03.
+
+```bash
+pytest -q                                                 # 49 tests, no LLM calls
+python -m rag_evals.evaluate_context probes               # 1. can the judge be trusted? (7 calls)
+python -m rag_evals.evaluate_context compare --limit 2    # 2. cheap trial run
+python -m rag_evals.evaluate_context compare --out results/context.json   # up to 48 calls
+```
+
+`compare` prints the judge's scores next to Branch 01's id-based scores for the same rankings. The id-based half needs no LLM, and at k = 3 it gives:
+
+| Retriever | Recall (ids) | Precision (ids) | Questions with a precision score |
+|---|---|---|---|
+| bm25 | 0.68 | 0.91 | 11 of 12 |
+| dense | 0.93 | 0.99 | 12 of 12 |
+| hybrid | 0.92 | 0.94 | 12 of 12 |
+
+BM25 finds nothing at all for q11, so it has no ranking to score there and that question is left out of its precision. Its 0.91 looks better than it is.
+
+### Claims or document ids?
+
+| | Document ids (Branch 01) | Claims (this branch) |
+|---|---|---|
+| You must prepare | a list of relevant docs per question | one reference answer per question |
+| After re-chunking | labels must be redone | still works |
+| Cost per run | free, instant | LLM calls |
+| Repeatable | always the same | can vary a little |
+
+Use ids where you have them, for example on every commit. Use claims when labels do not exist, or to check the labels you have. The end of the `compare` report lists every document where the judge and the labels disagree.
+
+### Pitfalls
+- **Precision has a blind spot.** It only checks the order, so one useful document followed by nine useless ones still scores 1.0. Read the "useful docs" column to see the noise.
+- **The reference answer sets the bar.** Recall only looks for facts that the reference mentions. A short reference is easy to cover, so a high recall may just mean a thin reference.
+- **"Labelled, but not needed" is often fine.** Grade 1 documents are related background. They are not needed to support a short reference answer.
+- **Judges know too much.** A judge may mark a claim as supported because it is true, not because a document says so. The `judge_knows_better` and `contradiction` probes check for this.
+
+### Key takeaways
+1. Context recall is the ceiling for an honest generator: what was not retrieved cannot be answered faithfully.
+2. Ask the judge for the raw grid once, then compute as many metrics from it as you like.
+3. Measure retrieval and generation separately, or you will fix the wrong half.
+
+**Next: `05-ragas`** runs the same metrics with the RAGAS library and compares them with these versions.

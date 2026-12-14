@@ -64,10 +64,10 @@ def run_all(samples: list[dict], score: Callable[[dict], dict], workers: int) ->
         return list(pool.map(safe, samples))
 
 
-def summarize(rows: list[dict]) -> dict[str, dict]:
+def summarize(rows: list[dict], metrics: list[str] = METRICS) -> dict[str, dict]:
     """Mean per metric over the rows where it applies, with the count behind each mean."""
     summary = {}
-    for m in METRICS:
+    for m in metrics:
         values = [r["scores"][m] for r in rows if "error" not in r and r["scores"][m] is not None]
         summary[m] = {"mean": round(mean(values), 4) if values else None, "n": len(values)}
     return summary
