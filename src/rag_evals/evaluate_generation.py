@@ -46,6 +46,7 @@ def score_sample(judge: LLM, embed: Embedder, sample: dict) -> dict:
     }
     return {
         **sample,
+        "reference_claims": reference_claims,
         "scores": {name: s.value for name, s in scores.items()},
         "details": {name: s.details for name, s in scores.items()},
     }

@@ -398,3 +398,89 @@ Use ids where you have them, for example on every commit. Use claims when labels
 3. Measure retrieval and generation separately, or you will fix the wrong half.
 
 **Next: `05-ragas`** runs the same metrics with the RAGAS library and compares them with these versions.
+
+---
+
+## Branch 05: RAGAS
+
+### The question
+[RAGAS](https://docs.ragas.io) is a popular library with ready-made versions of the five metrics we just wrote by hand. Does it measure the same thing? And when its number differs from ours, can we explain why?
+
+### A fair comparison
+Three things are held constant, so a difference can only come from the metric itself:
+- **Same judge.** Two small adapters in `ragas_metrics.py` hand RAGAS our `LLM` and our embedding model.
+- **Same answers.** Each answer is generated once, then graded by both.
+- **Same formula where possible.** RAGAS' default answer correctness mixes in embedding similarity. We switch that part off (`weights=[1.0, 0.0]`).
+
+### Same names, small differences
+
+| Metric | Formula | What RAGAS does differently |
+|---|---|---|
+| Faithfulness | same | Does not check that the judge answered for every claim |
+| Answer relevancy | same | One call per guessed question (3 calls), we ask for 3 in one call |
+| Answer correctness | **different** | One list of TP / FP / FN, we check both directions separately |
+| Context recall | same | Splits and checks the reference in one step, we split first |
+| Context precision | same | One call per document, asking "was this useful?". We ask which claims it supports |
+
+### Four surprises
+Each one is reproduced in `test_ragas.py` by running the real RAGAS code with fixed verdicts:
+
+| Situation | Ours | RAGAS | Why |
+|---|---|---|---|
+| The answer says in one sentence what the reference says in two, and misses a third fact | 0.80 | 0.67 | RAGAS counts the merged sentence as one hit, we count two facts covered |
+| "I don't know", and the judge extracts no statements from it | 0.00 | **1.00** | RAGAS treats "nothing to compare" as a perfect match |
+| The judge skips the one claim that is false | error | **1.00** | RAGAS divides by the verdicts it got, not by the claims it asked about |
+| "14 days" instead of "30 days", with RAGAS' *default* correctness | 0.00 | up to **0.25** | A quarter of the score is embedding similarity, and the sentences look alike |
+
+None of this makes RAGAS wrong. It makes "answer correctness = 0.8" meaningless unless you also say which version of which library produced it.
+
+### New files
+
+```
+src/rag_evals/
+  ragas_metrics.py         adapters + the five RAGAS metrics
+  evaluate_ragas.py        runs both libraries on the same samples
+tests/
+  test_ragas.py            real RAGAS code, scripted judge: free, offline
+```
+
+### Run it
+Needs the same Claude credentials as Branch 03.
+
+```bash
+pip install -r requirements.txt                          # adds ragas
+pytest -q                                                # 62 tests, no LLM calls
+python -m rag_evals.evaluate_ragas probes                # 1. known scores: who gets them right? (about 100 calls)
+python -m rag_evals.evaluate_ragas pipeline --limit 2    # 2. cheap trial run (about 40 calls)
+python -m rag_evals.evaluate_ragas pipeline --out results/ragas.json   # about 240 calls
+```
+
+### How to read the report
+- **Mean gap, not means.** If one library scores two questions 1 and 0, and the other 0 and 1, both means are 0.5 while they disagree completely. The mean gap is 1.0 and shows it.
+- **Read the listed questions.** The report ends with every large disagreement. Decide by hand who is right: two judges agreeing is not proof either.
+- **Some gap is noise.** Judges vary a little between runs. Run twice, and only trust gaps clearly larger than the difference between your own two runs.
+
+### Library or your own?
+
+| | Our versions | RAGAS |
+|---|---|---|
+| Judge calls per question (k = 3) | 7 | 12 |
+| New dependencies | none | about 50 packages |
+| Judge forgets a claim | reported as an error | silently changes the score |
+| Ready-made metrics | 5 | dozens, including agents and SQL |
+| Others recognise the numbers | no | yes |
+
+Use the library for breadth and shared vocabulary. Write your own when you need to explain or control a score.
+
+### Pitfalls
+- **RAGAS sends usage data** unless `RAGAS_DO_NOT_TRACK=true`. `ragas_metrics.py` sets it.
+- **Pin the version.** A new prompt or default inside the library shifts your scores although your system did not change.
+- **Its own Claude setup has a low output limit** (1024 tokens by default in 0.4.4). Reasoning counts towards that limit, so long verdict lists can be cut off. Our adapter avoids this.
+- **NaN poisons averages.** RAGAS returns NaN where a metric does not apply. The adapter turns it into `None`, which we leave out.
+
+### Key takeaways
+1. A metric's name is not its definition. Read the formula and the prompt before comparing numbers.
+2. Never compare scores across libraries, versions or judges. Only compare runs of the same setup.
+3. Having written the metrics once by hand, you can now read a library's source and see what it really does.
+
+**Next: `06-deepeval`** turns metrics into pass/fail tests that run with pytest.

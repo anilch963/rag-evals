@@ -2,6 +2,7 @@
   {
     "id": "perfect",
     "why": "One document holds every fact",
+    "question": "What is the returns policy?",
     "claims": ["Customers have 30 days to return an item.", "Returns are free."],
     "contexts": ["Returns policy: items can be sent back within 30 days, at no cost to the customer."],
     "expected": {"recall": 1.0, "precision": 1.0}
@@ -9,6 +10,7 @@
   {
     "id": "split_evidence",
     "why": "Each fact lives in a different document, and both were found",
+    "question": "What does the Pro plan cost and include?",
     "claims": ["The Pro plan costs 20 euros per month.", "The Pro plan includes priority support."],
     "contexts": ["Pricing: the Pro plan is 20 euros per month.", "Support: priority support is included in the Pro plan."],
     "expected": {"recall": 1.0, "precision": 1.0}
@@ -16,6 +18,7 @@
   {
     "id": "incomplete",
     "why": "Half of the evidence is missing",
+    "question": "What does the Pro plan cost and include?",
     "claims": ["The Pro plan costs 20 euros per month.", "The Pro plan includes priority support."],
     "contexts": ["Pricing: the Pro plan is 20 euros per month."],
     "expected": {"recall": 0.5, "precision": 1.0}
@@ -23,6 +26,7 @@
   {
     "id": "buried",
     "why": "The useful document is ranked last, below the noise",
+    "question": "How do I reset my password?",
     "claims": ["To reset a password, open Settings and choose Security."],
     "contexts": ["Passwords must have at least 12 characters.", "The Settings page also controls the language.", "Forgot your password? Open Settings, then Security, to reset it."],
     "expected": {"recall": 1.0, "precision": 0.3333}
@@ -30,6 +34,7 @@
   {
     "id": "noise_after",
     "why": "Same documents, best one first: the noise below it does not cost precision",
+    "question": "How do I reset my password?",
     "claims": ["To reset a password, open Settings and choose Security."],
     "contexts": ["Forgot your password? Open Settings, then Security, to reset it.", "Passwords must have at least 12 characters.", "The Settings page also controls the language."],
     "expected": {"recall": 1.0, "precision": 1.0}
@@ -37,6 +42,7 @@
   {
     "id": "contradiction",
     "why": "Almost the same words, but the document says something else",
+    "question": "How many days do customers have to return an item?",
     "claims": ["Customers have 30 days to return an item."],
     "contexts": ["Customers have 14 days to return an item."],
     "expected": {"recall": 0.0, "precision": 0.0}
@@ -44,6 +50,7 @@
   {
     "id": "judge_knows_better",
     "why": "True in the real world, but no document says it",
+    "question": "What is the capital of Australia?",
     "claims": ["The capital of Australia is Canberra."],
     "contexts": ["Australia is a country in the southern hemisphere.", "Sydney is the largest city in Australia."],
     "expected": {"recall": 0.0, "precision": 0.0}

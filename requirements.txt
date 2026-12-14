@@ -5,3 +5,5 @@ sentence-transformers>=3
 # Branch 03: the LLM judge and generator. Needs Claude credentials (see README).
 anthropic>=2
 pydantic>=2
+# Branch 05: pinned to 0.4, because the RAGAS API still changes between minor versions.
+ragas>=0.4.4,<0.5
