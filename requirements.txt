@@ -7,3 +7,5 @@ anthropic>=2
 pydantic>=2
 # Branch 05: pinned to 0.4, because the RAGAS API still changes between minor versions.
 ragas>=0.4.4,<0.5
+# Branch 06: evals as pytest tests.
+deepeval>=4.3,<5

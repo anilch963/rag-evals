@@ -7,7 +7,7 @@ name = "rag-evals"
 version = "0.1.0"
 description = "Learning RAG evaluation concept by concept"
 requires-python = ">=3.10"
-dependencies = ["numpy>=1.26", "sentence-transformers>=3", "anthropic>=2", "pydantic>=2", "ragas>=0.4.4,<0.5"]
+dependencies = ["numpy>=1.26", "sentence-transformers>=3", "anthropic>=2", "pydantic>=2", "ragas>=0.4.4,<0.5", "deepeval>=4.3,<5"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
@@ -17,4 +17,5 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
-testpaths = ["tests"]
+testpaths = ["tests"]  # evals/ costs money, so it only runs when you name it
+asyncio_default_fixture_loop_scope = "function"

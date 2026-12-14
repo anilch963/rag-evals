@@ -484,3 +484,98 @@ Use the library for breadth and shared vocabulary. Write your own when you need 
 3. Having written the metrics once by hand, you can now read a library's source and see what it really does.
 
 **Next: `06-deepeval`** turns metrics into pass/fail tests that run with pytest.
+
+---
+
+## Branch 06: DeepEval
+
+### The question
+So far every branch produced a **report** that a person has to read. Software tests don't work like that: they are green or red. [DeepEval](https://deepeval.com) brings that to RAG, as a pytest plugin. How do you turn a score into a pass or fail without fooling yourself?
+
+### A metric is a score plus a threshold
+
+```python
+assert_test(
+    LLMTestCase(input=question, actual_output=answer, expected_output=reference, retrieval_context=contexts),
+    [FaithfulnessMetric(threshold=0.8)],
+)
+```
+
+If a score is below its threshold, the test fails and prints the judge's reason.
+
+### Four kinds of metric
+
+| Kind | Used here for | When to use it |
+|---|---|---|
+| Built in, by claims | Faithfulness, answer relevancy | The standard RAG questions |
+| Built in, by documents | Contextual recall, contextual precision | Testing the retriever |
+| **G-Eval** | Directness: "answer first, no filler" | Qualities you can describe but not split into claims |
+| **Your own** (`BaseMetric`) | Claim correctness from Branch 03 | Anything the library lacks, or where you want control |
+
+### Same name, third definition
+
+| | Ours | RAGAS | DeepEval |
+|---|---|---|---|
+| Faithfulness: claim not mentioned in the context | fails | fails | **passes** by default |
+| Faithfulness of "I don't know" (no claims) | n/a | n/a | 1.0 |
+| Answer relevancy | cosine to the real question | cosine to the real question | share of relevant statements |
+
+The first row matters most. By default, DeepEval's faithfulness only fails claims that **contradict** the context. An answer invented from memory contradicts nothing, so it scores 1.0. `deepeval_metrics.py` sets `penalize_ambiguous_claims=True`, and `test_deepeval.py` shows the same answer scoring 1.0 without it and 0.0 with it.
+
+### Two folders, two kinds of test
+
+| | `tests/` | `evals/` |
+|---|---|---|
+| Checks | our code | the RAG system and the judge |
+| Judge | scripted | real LLM |
+| Cost | free, seconds | paid, minutes |
+| Same result every time | yes | no |
+| Runs with plain `pytest` | yes | no, you have to name the folder |
+
+Inside `evals/`, each question gets a retrieval test and an answer test. `test_retrieval[q04]` red and `test_answer[q04]` green already tells you where to look.
+
+### New files
+
+```
+src/rag_evals/
+  deepeval_metrics.py      judge adapter, thresholds, G-Eval and custom metric
+evals/
+  conftest.py              the RAG system and the judge, created once per run
+  test_judge.py            known bad answers must fail (tests the tests)
+  test_rag.py              two tests per question
+tests/
+  test_deepeval.py         real DeepEval code, scripted judge: free, offline
+```
+
+### Run it
+Needs the same Claude credentials as Branch 03.
+
+```bash
+pip install -r requirements.txt            # adds deepeval
+pytest -q                                  # 74 tests, no LLM calls
+pytest evals/test_judge.py                 # 1. do bad answers fail? (about 50 calls)
+pytest evals/test_rag.py -k "q01 or q02"   # 2. cheap trial run (about 35 calls)
+pytest evals/test_rag.py                   # about 205 calls
+deepeval test run evals/test_rag.py        # same tests, plus a table with every score and reason
+```
+
+Without credentials the evals stop with an error. They are not skipped, because a skipped eval looks green.
+
+### Choosing thresholds
+The numbers in `THRESHOLDS` are starting points, not recommendations.
+1. Run the evals several times on a version you are happy with.
+2. Set each threshold a little below the lowest score you saw.
+3. Raise it when the system improves. Never lower it just to get a green build.
+
+### Pitfalls
+- **Single questions are noisy.** Four metrics on 12 questions are 48 chances for one unlucky verdict. A red test means "look here", not yet "this is broken". Branch 09 uses averages to decide whether a build may pass.
+- **Correctness punishes extra detail.** A true fact that the reference leaves out lowers the score, so its threshold is low. If a good answer fails, the reference may be too short.
+- **G-Eval is a 0-10 rating**, the kind of score Branch 03 warned about. Keep it for style, and write the evaluation steps yourself.
+- **DeepEval sends usage data** unless `DEEPEVAL_TELEMETRY_OPT_OUT=1`. The `conftest.py` files set it for pytest. For the `deepeval` command, set it in your shell. `deepeval view` uploads your results to their cloud.
+
+### Key takeaways
+1. A threshold turns a measurement into a decision. Choose it from your own data.
+2. Test your tests: an eval that never fails proves nothing.
+3. Read a library's defaults. "Faithfulness passed" can mean "nothing contradicted it".
+
+**Next: `07-synthetic-testset`** grows the 12 hand-written questions into a larger dataset with an LLM.
