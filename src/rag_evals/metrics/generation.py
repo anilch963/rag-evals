@@ -82,13 +82,13 @@ def extract_claims(judge: LLM, question: str, text: str) -> list[str]:
     return judge.structured(prompt, CLAIMS_SYSTEM, Claims).claims
 
 
-def check_claims(judge: LLM, claims: Sequence[str], source: str) -> list[Verdict]:
-    """One verdict per claim, in the same order as `claims`."""
+def check_claims(judge: LLM, claims: Sequence[str], source: str, system: str = VERDICT_SYSTEM) -> list[Verdict]:
+    """One verdict per claim, in the same order as `claims`. Branch 08 tries other `system` prompts."""
     if not claims:
         return []
     listed = "\n".join(f'<claim index="{i}">{c}</claim>' for i, c in enumerate(claims, start=1))
     prompt = f"<source>\n{source}\n</source>\n\n<claims>\n{listed}\n</claims>"
-    verdicts = sorted(judge.structured(prompt, VERDICT_SYSTEM, Verdicts).verdicts, key=lambda v: v.claim_index)
+    verdicts = sorted(judge.structured(prompt, system, Verdicts).verdicts, key=lambda v: v.claim_index)
     # A skipped or repeated claim would silently change the score, so refuse to guess.
     indexes = [v.claim_index for v in verdicts]
     if indexes != list(range(1, len(claims) + 1)):

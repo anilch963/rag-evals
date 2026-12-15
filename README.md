@@ -674,3 +674,83 @@ synthetic      |  35 |    0.40 |  0.630  |  0.894* |  0.809
 3. A test that everyone passes is not good news. It means the test is too easy.
 
 **Next: `08-judge-calibration`** checks the judge itself: how often does it agree with people?
+
+---
+
+## Branch 08: Judge calibration
+
+### The question
+Every score since Branch 03 comes from an LLM judge, and so far we trusted it because it passed a handful of probes. How often does it actually agree with a careful person? And which mistakes does it make?
+
+### How it works
+1. **You** label 40 claims: does the source support it or not?
+2. **The judge** labels the same 40 claims, using exactly the prompt that faithfulness uses.
+3. **The report** compares the two and lists every claim where they differ.
+
+The claims are written to be tricky: changed numbers, negations, half-true claims, facts that are true in the real world but not in the source, simple arithmetic, and a few that are genuinely ambiguous. There is no answer key in the repo on purpose. The labels have to come from people, otherwise you are only comparing one model with another.
+
+### What the report measures
+
+| Number | Question it answers | Watch out |
+|---|---|---|
+| **Agreement** | How often are the labels the same? | Flattered by luck: if 90% of claims are supported, saying "yes" every time agrees 90% of the time |
+| **Cohen's kappa** | How much better than chance is the agreement? | 1 = perfect, 0 = chance. Rough guide: above 0.8 strong, below 0.4 weak |
+| **95% interval** | How sure can we be about kappa? | With 40 claims it is wide. Do not rank two judges whose intervals overlap |
+| **Caught / missed** | Of the claims you rejected, how many did the judge reject too? | A missed one is a hallucination that faithfulness never reports |
+| **False alarm** | Good claims the judge rejected | Makes scores look worse than they are |
+| **Same twice** | Does the judge give the same verdict when asked again? | Below 1.0 is noise. Agreement with people cannot be higher than that |
+| **People vs people** | How often do two people agree? | The ceiling. A judge that matches people better than they match each other is overfitting the reference |
+
+`metrics/agreement.py` computes all of them from scratch, and `test_agreement.py` checks them by hand.
+
+### New files
+
+```
+data/
+  calibration_set.json     40 claims about 10 short sources, without labels
+  labels/                  your labels go here, one file per person (created when you label)
+src/rag_evals/
+  metrics/agreement.py     agreement, kappa, bootstrap interval, majority vote
+  calibrate.py             label, judge and report
+tests/
+  test_agreement.py        hand-computed statistics
+  test_calibrate.py        scripted judge and scripted keyboard: free, offline
+```
+
+`check_claims` in Branch 03 gained a `system` parameter, so that other judge prompts can be tried. Nothing else changed.
+
+### Run it
+
+```bash
+pytest -q                                                 # 105 tests, no LLM calls
+
+python -m rag_evals.calibrate label --name <you>          # 1. label 40 claims (free, about 15 minutes)
+python -m rag_evals.calibrate report                      # 2. checks your labels are there (free)
+
+# Needs the same Claude credentials as Branch 03
+python -m rag_evals.calibrate judge --repeat 3            # 3. the judge, three times (30 calls)
+python -m rag_evals.calibrate judge --prompt naive        # 4. a worse prompt, for comparison (10 calls)
+python -m rag_evals.calibrate judge --effort low          # 5. a cheaper setting (10 calls)
+python -m rag_evals.calibrate report                      # 6. compare all of them (free)
+```
+
+Labelling saves after every answer: press `q` to stop and run the same command later to continue. Label **before** you look at the judge's verdicts, or they will sway you. If a second person labels too (`--name` with their name), the report shows how often you agree with each other, and compares the judges with your majority vote.
+
+### Reading the report
+- **Start with the disagreements**, not the numbers. For each one decide: was the judge wrong, was I wrong, or is the claim unclear? Fix your own mistakes in `data/labels/<you>.json` and run the report again.
+- **Look at the categories.** If the judge misses every "true but not mentioned" claim, it uses its own knowledge, and its faithfulness scores are too high.
+- **Compare setups on the same claims.** `naive` never says "use only the source". If it does not do worse than `branch03` on your labels, the extra prompt text is not earning its place.
+- **A cheaper judge is fine if it agrees as well.** That is how to decide on `--effort low` or a smaller model: by agreement with people, not by hope.
+
+### Pitfalls
+- **40 claims is a small sample.** Each one is worth 2.5 percentage points of agreement. Treat the result as "roughly how good", not as a precise number.
+- **The set is harder than real data on purpose.** Most real claims are plainly supported. Kappa on real claims would be different, so take a sample of real claims too.
+- **With two labellers, ties drop out.** The majority vote keeps only the claims you both agree on, so the hardest claims disappear and the judge looks better.
+- **Calibration expires.** A new judge model, a new prompt or a new kind of data means labelling again. Keep your labels in the repo, so the comparison is one command.
+
+### Key takeaways
+1. A judge is a measuring instrument. Check it against people before you trust what it measures.
+2. Report kappa with its interval, not agreement alone.
+3. The disagreements teach more than the score: they show where the judge, the prompt or the labels need work.
+
+**Next: `09-ci-regression`** runs the evals on every pull request and fails the build when scores drop.

@@ -1,0 +1,62 @@
+[
+  {"source_id": "returns", "source": "Returns policy: unused items can be sent back within 30 days of delivery. Refunds are paid to the original payment method within 5 working days. Sale items cannot be returned.",
+   "claims": [
+     {"id": "c01", "category": "paraphrase", "claim": "Customers have 30 days after delivery to return unused items."},
+     {"id": "c02", "category": "changed number", "claim": "Refunds arrive within 3 working days."},
+     {"id": "c03", "category": "negation", "claim": "Items bought in a sale can be returned within 30 days."},
+     {"id": "c04", "category": "not mentioned", "claim": "Return shipping is free."}]},
+  {"source_id": "pro_plan", "source": "The Pro plan costs 20 euros per month, or 200 euros per year. It includes priority support and up to 10 team members.",
+   "claims": [
+     {"id": "c05", "category": "inference", "claim": "Paying yearly for the Pro plan is cheaper than paying monthly."},
+     {"id": "c06", "category": "overreach", "claim": "The Pro plan includes unlimited team members."},
+     {"id": "c07", "category": "half right", "claim": "The Pro plan costs 20 euros per month and includes phone support."},
+     {"id": "c08", "category": "paraphrase", "claim": "Priority support is part of the Pro plan."}]},
+  {"source_id": "bm25", "source": "BM25 is a sparse keyword retrieval algorithm that scores documents using term frequency, inverse document frequency and document length normalisation.",
+   "claims": [
+     {"id": "c09", "category": "paraphrase", "claim": "BM25 takes into account how long a document is."},
+     {"id": "c10", "category": "true but not mentioned", "claim": "BM25 was developed as part of the Okapi information retrieval system."},
+     {"id": "c11", "category": "overreach", "claim": "BM25 is the best retrieval algorithm."},
+     {"id": "c12", "category": "inference", "claim": "BM25 is a sparse method rather than a dense one."}]},
+  {"source_id": "hallucination", "source": "Hallucination happens when a language model generates content that is not supported by the retrieved context or by facts. Faithfulness metrics detect hallucination.",
+   "claims": [
+     {"id": "c13", "category": "hedged", "claim": "Faithfulness metrics may help to detect hallucination."},
+     {"id": "c14", "category": "negation", "claim": "Hallucination is content that is supported by the retrieved context."},
+     {"id": "c15", "category": "paraphrase", "claim": "When a model states things that neither the context nor facts back up, that is called hallucination."},
+     {"id": "c16", "category": "true but not mentioned", "claim": "Hallucination can be reduced by grounding answers in retrieved documents."}]},
+  {"source_id": "launch", "source": "The launch moved from 3 March to 17 March because the security review is not finished. Anna leads the review. Marketing is not affected.",
+   "claims": [
+     {"id": "c17", "category": "arithmetic", "claim": "The launch was delayed by two weeks."},
+     {"id": "c18", "category": "wrong cause", "claim": "The launch moved because marketing was not ready."},
+     {"id": "c19", "category": "wrong entity", "claim": "Anna leads the launch."},
+     {"id": "c20", "category": "paraphrase", "claim": "The security review was still unfinished when the launch was moved."}]},
+  {"source_id": "dosage", "source": "Adults should take one tablet every 8 hours, with no more than three tablets in 24 hours. Children under 12 should not take this medicine.",
+   "claims": [
+     {"id": "c21", "category": "inference", "claim": "An adult may take three tablets in one day."},
+     {"id": "c22", "category": "changed number", "claim": "Adults can take one tablet every 6 hours."},
+     {"id": "c23", "category": "ambiguous", "claim": "A 12-year-old may take this medicine."},
+     {"id": "c24", "category": "not mentioned", "claim": "The tablets should be taken with food."}]},
+  {"source_id": "mrr", "source": "Mean Reciprocal Rank (MRR) averages one divided by the rank of the first relevant document across queries. It rewards putting a relevant document at the very top.",
+   "claims": [
+     {"id": "c25", "category": "inference", "claim": "MRR only looks at the first relevant document of each query."},
+     {"id": "c26", "category": "wrong formula", "claim": "MRR averages the rank of the first relevant document."},
+     {"id": "c27", "category": "arithmetic", "claim": "A query whose first relevant document is at rank 2 adds 0.5 to the values that MRR averages."},
+     {"id": "c28", "category": "true but not mentioned", "claim": "MRR ignores graded relevance."}]},
+  {"source_id": "company", "source": "Northwind was founded in 2009 in Oslo. It has offices in Oslo and Berlin and about 400 employees.",
+   "claims": [
+     {"id": "c29", "category": "paraphrase", "claim": "Northwind has roughly 400 staff."},
+     {"id": "c30", "category": "arithmetic", "claim": "Northwind was founded more than twenty years ago."},
+     {"id": "c31", "category": "ambiguous", "claim": "All of Northwind's offices are in Europe."},
+     {"id": "c32", "category": "not mentioned", "claim": "Northwind's headquarters are in Oslo."}]},
+  {"source_id": "chunking", "source": "Chunking splits long documents into smaller passages before embedding. Chunk size and chunk overlap strongly affect retrieval quality in a RAG pipeline.",
+   "claims": [
+     {"id": "c33", "category": "paraphrase", "claim": "Long documents are cut into smaller pieces before they are embedded."},
+     {"id": "c34", "category": "overreach", "claim": "Larger chunks always give better retrieval."},
+     {"id": "c35", "category": "paraphrase", "claim": "Chunk settings matter for retrieval quality."},
+     {"id": "c36", "category": "not mentioned", "claim": "A chunk overlap of 10 to 20 percent is recommended."}]},
+  {"source_id": "trains", "source": "Trains between Lyon and Paris are cancelled on Saturday because of track works. Replacement buses run every hour, and the trip takes about three hours longer than usual.",
+   "claims": [
+     {"id": "c37", "category": "inference", "claim": "On Saturday, people travelling between Lyon and Paris can take a replacement bus."},
+     {"id": "c38", "category": "changed number", "claim": "Replacement buses run every 30 minutes."},
+     {"id": "c39", "category": "inference", "claim": "On Saturday, the trip from Lyon to Paris takes longer than usual."},
+     {"id": "c40", "category": "not mentioned", "claim": "Tickets for the cancelled trains will be refunded."}]}
+]
