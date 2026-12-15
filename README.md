@@ -579,3 +579,98 @@ The numbers in `THRESHOLDS` are starting points, not recommendations.
 3. Read a library's defaults. "Faithfulness passed" can mean "nothing contradicted it".
 
 **Next: `07-synthetic-testset`** grows the 12 hand-written questions into a larger dataset with an LLM.
+
+---
+
+## Branch 07: Synthetic test set
+
+### The question
+Branch 02 warned that 12 hand-written questions are too few, and that the dataset decides the winner. An LLM can write hundreds of questions in minutes. Can we trust a test that was written by a machine?
+
+### The pipeline
+Writing questions is the easy part. Most of the code is there to throw bad ones away:
+
+| Step | What happens | LLM? |
+|---|---|---|
+| 1. **Seeds** | Take each document once, plus pairs of similar documents | No |
+| 2. **Generate** | Write one question per style, with an answer | Yes |
+| 3. **Filter** | Reject copied wording, "according to the text", and duplicates | No |
+| 4. **Critic** | Reject questions that make no sense alone or that nobody would ask | Yes |
+| 5. **Label** | Check every claim of the answer, and find *all* documents that support it | Yes |
+| 6. **Review** | Read every question yourself | You |
+
+The cheap checks run before the paid ones. Rejected questions are saved with a reason, because they tell you how to improve the prompt.
+
+### Three question styles
+
+| Style | Example for the reranking document |
+|---|---|
+| **expert** | What does a cross-encoder reranker do before generation? |
+| **layperson** | The right page is found but it sits far down the list. How do I push it up? |
+| **multi_doc** | Which steps before and after retrieval improve the passages that reach the LLM? |
+
+### New files
+
+```
+data/
+  synthetic_sample.json    35 synthetic questions, ready to use without an API key
+src/rag_evals/
+  synthetic.py             seeds, generation, filters and labels
+  build_testset.py         generates a dataset, or compares it with the hand-written one
+tests/
+  test_synthetic.py        scripted LLM: free, offline, deterministic
+```
+
+**Where the sample comes from:** Claude wrote it while building this branch, following the generator prompt. It passed the free filters. It has not been through the critic or the labelling step, so only the source documents are labelled as relevant.
+
+### Run it
+
+```bash
+pytest -q                                                  # 90 tests, no LLM calls
+python -m rag_evals.build_testset compare                  # free: uses the sample
+
+# Needs the same Claude credentials as Branch 03
+python -m rag_evals.build_testset generate --limit 2       # cheap trial run (about 14 calls)
+python -m rag_evals.build_testset generate --out data/synthetic_dataset.json   # about 125 calls
+python -m rag_evals.build_testset compare --dataset data/synthetic_dataset.json
+```
+
+The result has the same format as `eval_dataset.json`, so `evaluate` and `compare` from Branches 01 and 02 accept it through `--dataset`.
+
+### Results (NDCG@5, `*` = best)
+
+```
+dataset        |   n | overlap |    bm25 |   dense |  hybrid
+------------------------------------------------------------
+hand-written   |  12 |    0.59 |  0.808  |  0.955* |  0.945
+synthetic      |  35 |    0.40 |  0.630  |  0.894* |  0.809
+  expert       |  15 |    0.74 |  0.975  |  1.000* |  1.000*
+  layperson    |  15 |    0.02 |  0.167  |  0.779* |  0.561
+  multi_doc    |   5 |    0.53 |  0.984* |  0.923  |  0.984*
+```
+
+**Overlap** is the share of the question's words that also occur in the document it is about.
+
+### What the results teach
+- **The style mix decides the result.** The same BM25 scores 0.975 on expert questions and 0.167 on layperson questions. "BM25 scores 0.63" mostly describes how many of each we put in.
+- **Copied wording hides problems.** If you simply ask an LLM for questions about a document, it tends to reuse the document's words. Here the expert questions (overlap 0.74) make all three retrievers look nearly perfect, so they cannot tell you which one to choose.
+- **Hybrid is hurt by its weaker half.** On layperson questions BM25 returns mostly noise, and fusing it with dense costs 0.22. On expert questions fusion costs nothing.
+- **Coverage improves.** The hand-written set never asks about `doc_03`, `doc_05` or `doc_15`. One seed per document closes that gap.
+
+### Don't over-read these numbers
+- The layperson questions were written to avoid the document's words, so an overlap near 0 is by design. Real users fall somewhere in between.
+- Five multi-document questions are far too few to prefer one retriever.
+- Nobody has checked the sample against real user questions, and that is the check that counts.
+
+### Pitfalls
+- **Missing labels.** A question written from one document is often answered by another one too. Without step 5, a retriever that finds the other document is marked wrong.
+- **The same model writes and grades.** If one LLM writes the questions, the answers and the verdicts, its blind spots are invisible. Use a different model for one of the roles, or check a sample by hand (Branch 08).
+- **Questions always have an answer.** Every question is written from a document, so this dataset never tests whether the system can say "I don't know". Add some unanswerable questions yourself.
+- **Synthetic is a start, not the goal.** Replace synthetic questions with real ones from your logs as soon as you have them (Branch 10).
+
+### Key takeaways
+1. Generating is cheap. Filtering, labelling and reading are the real work.
+2. Always report scores per question style. One average over a mix you chose yourself says little.
+3. A test that everyone passes is not good news. It means the test is too easy.
+
+**Next: `08-judge-calibration`** checks the judge itself: how often does it agree with people?
